@@ -26,7 +26,9 @@ func Free(b *Buffer) {
 		return
 	}
 
-	freeCount.Add(1)
+	if statsEnabled.Load() {
+		freeCount.Add(1)
+	}
 
 	if wipeOnFree.Load() && len(b.data) > 0 {
 		clear(b.data)

@@ -17,16 +17,23 @@ var (
 	buckets   [numBuckets]sync.Pool
 	largePool sync.Pool
 
-	allocCount atomic.Uint64
-	freeCount  atomic.Uint64
-	growCount  atomic.Uint64
+	statsEnabled atomic.Bool
+	allocCount   atomic.Uint64
+	freeCount    atomic.Uint64
+	growCount    atomic.Uint64
 )
 
-// Stats holds atomic counters for Zest operations.
+// Stats holds atomic counters for Zest operations when stats are enabled.
 type Stats struct {
 	Allocs uint64
 	Frees  uint64
 	Grows  uint64
+}
+
+// SetStatsEnabled enables or disables atomic counter updates on Alloc, Free, and Grow.
+// Disabling stats (default) removes atomic contention on hot paths.
+func SetStatsEnabled(enabled bool) {
+	statsEnabled.Store(enabled)
 }
 
 // GetStats returns a snapshot of Zest counters.
@@ -67,7 +74,9 @@ func init() {
 
 // Alloc returns a *Buffer with capacity at least size.
 func Alloc(size int) *Buffer {
-	allocCount.Add(1)
+	if statsEnabled.Load() {
+		allocCount.Add(1)
+	}
 
 	if size <= 0 {
 		size = 1 << minBits

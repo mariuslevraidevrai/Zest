@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Buffer wraps a byte slice managed by Zest.
+// Buffer wraps a pooled byte slice managed by Zest.
 type Buffer struct {
 	data []byte
 	idx  int // >= 0: bucket index, -2: largePool, -1: unpooled
@@ -56,32 +56,62 @@ func (b *Buffer) Reset() {
 	b.data = b.data[:0]
 }
 
-// Grow ensures the buffer has room for n additional bytes.
+// Grow ensures the buffer has room for n additional bytes using geometric growth.
 func (b *Buffer) Grow(n int) {
 	if b == nil || n <= 0 {
 		return
 	}
 
-	needed := len(b.data) + n
-	if needed < len(b.data) {
+	curLen := len(b.data)
+	needed := curLen + n
+	if needed < curLen {
 		if strictMode.Load() {
 			panic("zest: integer overflow in Grow")
 		}
 		return
 	}
 
-	if needed <= cap(b.data) {
+	curCap := cap(b.data)
+	if needed <= curCap {
 		return
 	}
 
-	growCount.Add(1)
+	target := nextCapacity(curCap, needed)
 
-	next := Alloc(needed)
+	if statsEnabled.Load() {
+		growCount.Add(1)
+	}
+
+	next := Alloc(target)
 	next.data = append(next.data, b.data...)
 
 	b.data, next.data = next.data, b.data
 	b.idx, next.idx = next.idx, b.idx
 	Free(next)
+}
+
+func nextCapacity(curCap, needed int) int {
+	if curCap <= 0 {
+		if needed < (1 << minBits) {
+			return 1 << minBits
+		}
+		return needed
+	}
+
+	var grown int
+	if curCap < 4096 {
+		grown = curCap * 2
+	} else {
+		grown = curCap + (curCap >> 1) // 1.5x
+	}
+
+	if grown < curCap {
+		return needed
+	}
+	if grown < needed {
+		return needed
+	}
+	return grown
 }
 
 // Append appends bytes to the buffer, growing through Zest when needed.
@@ -131,9 +161,10 @@ func (b *Buffer) ReadFrom(r io.Reader) (int64, error) {
 		if b.Available() < 512 {
 			b.Grow(4096)
 		}
-		n, err := r.Read(b.data[len(b.data):cap(b.data)])
+		curLen := len(b.data)
+		n, err := r.Read(b.data[curLen:cap(b.data)])
 		if n > 0 {
-			b.data = b.data[:len(b.data)+n]
+			b.data = b.data[:curLen+n]
 			total += int64(n)
 		}
 		if err == io.EOF {
