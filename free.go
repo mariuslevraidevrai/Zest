@@ -16,7 +16,6 @@ func SetStrict(enabled bool) {
 }
 
 // SetWipeOnFree enables or disables wiping used bytes inside Free.
-// Disabling it reduces overhead when buffers do not hold sensitive data.
 func SetWipeOnFree(enabled bool) {
 	wipeOnFree.Store(enabled)
 }

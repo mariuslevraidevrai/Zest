@@ -7,10 +7,10 @@ import (
 )
 
 const (
-	minBits       = 6       // 2^6 = 64 bytes
-	maxBits       = 20      // 2^20 = 1048576 bytes (1 MB)
+	minBits       = 6       // 64 bytes
+	maxBits       = 20      // 1 MB
 	numBuckets    = maxBits - minBits + 1
-	maxLargeBytes = 4 << 20 // 4 MB cap for large buffer recycling
+	maxLargeBytes = 4 << 20 // 4 MB cap for pooled large buffers
 )
 
 var (
@@ -22,7 +22,7 @@ var (
 	growCount  atomic.Uint64
 )
 
-// Stats holds simple counters for Zest operations.
+// Stats holds atomic counters for Zest operations.
 type Stats struct {
 	Allocs uint64
 	Frees  uint64
@@ -46,7 +46,7 @@ func ResetStats() {
 }
 
 func init() {
-	for i := 0; i < numBuckets; i++ {
+	for i := range numBuckets {
 		capSize := 1 << (minBits + i)
 		idx := i
 		buckets[i].New = func() any {
@@ -59,13 +59,13 @@ func init() {
 
 	largePool.New = func() any {
 		return &Buffer{
-			data: make([]byte, 0, 1<<maxBits),
+			data: make([]byte, 0, 1<<minBits),
 			idx:  -2,
 		}
 	}
 }
 
-// Alloc returns a *Buffer with capacity at least `size`.
+// Alloc returns a *Buffer with capacity at least size.
 func Alloc(size int) *Buffer {
 	allocCount.Add(1)
 

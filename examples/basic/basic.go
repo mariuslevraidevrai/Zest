@@ -6,17 +6,28 @@ import (
 )
 
 func main() {
+	// Reset counters at startup
+	zest.ResetStats()
+
+	// Allocate a buffer with at least 64 bytes of capacity
 	buf := zest.Alloc(64)
-	buf.Append([]byte("hello ")...)
-	buf.Append([]byte("zest object methods!")...)
+	defer zest.Free(buf) // Always return the buffer to the pool when done
 
-	clone := buf.Clone()
-	fmt.Println("buf:", string(buf.Bytes()), "len:", buf.Len(), "cap:", buf.Cap())
-	fmt.Println("clone:", string(clone.Bytes()), "len:", clone.Len(), "cap:", clone.Cap())
+	// Basic writes
+	buf.AppendString("Hello ")
+	buf.Append('Z', 'e', 's', 't', '!')
 
+	// Summary and inspection output
+	fmt.Println("Summary  :", buf.String())
+	fmt.Println("Inspect  :", buf.Inspect())
+	fmt.Println("Content  :", string(buf.Bytes()))
+	fmt.Printf("Len=%d Cap=%d Available=%d\n", buf.Len(), buf.Cap(), buf.Available())
+
+	// Reset length to 0 while keeping capacity
 	buf.Reset()
-	fmt.Println("after reset len:", buf.Len(), "cap:", buf.Cap())
+	fmt.Printf("After Reset -> Len=%d Cap=%d\n", buf.Len(), buf.Cap())
 
-	zest.Free(buf)
-	zest.Free(clone)
+	// Global stats
+	stats := zest.GetStats()
+	fmt.Printf("Stats -> Allocs=%d Frees=%d Grows=%d\n", stats.Allocs, stats.Frees, stats.Grows)
 }
